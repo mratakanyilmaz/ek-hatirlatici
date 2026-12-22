@@ -4,7 +4,7 @@ Mailde "ektedir", "ekteki dosya", "raporu gönderiyorum", "please find attached"
 
 *English: an Outlook add-in that warns you before sending when your message mentions an attachment (in Turkish or English) but has none. The warning text is in Turkish. To install, download the [manifest](https://mratakanyilmaz.github.io/ek-hatirlatici/manifest.xml) and add it as a custom add-in at <https://aka.ms/olksideload>.*
 
-> İlk sürüm: otomatik testlerden geçti, gerçek Outlook istemcilerinde henüz denenmedi.
+> İlk sürüm: web'deki Outlook'ta denendi. Windows ve Mac uygulamalarında henüz denenmedi.
 
 ## Nerede çalışır?
 
