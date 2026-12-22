@@ -37,3 +37,34 @@ test("ekten söz edilmiyorsa gönderir", () => assert.equal(send({ body: "Merhab
 for (const f of ["attachments", "subject", "text"]) test("hata olursa gönderir: " + f, () => assert.equal(send({ body: "ekte", fail: f }).allowEvent, true));
 test("html okunamazsa yine uyarır", () => assert.equal(send({ body: "ekte", fail: "html" }).allowEvent, false));
 test("istisna olursa gönderir", () => assert.equal(send({ throws: true }).allowEvent, true));
+
+// Yanıtlar gerçek Outlook'taki gibi sonradan ve farklı sıralarla gelir.
+function sendAsync(order, attachments) {
+  let handler; const calls = [], pending = {}; let open = 0, peak = 0;
+  const ask = (name, value) => (...args) => {
+    peak = Math.max(peak, ++open);
+    pending[name] = () => { open--; args[args.length - 1]({ status: "succeeded", value }); };
+  };
+  const item = {
+    getAttachmentsAsync: ask("attachments", attachments),
+    subject: { getAsync: ask("subject", "") },
+    body: { getAsync: (type, cb) => ask(type, "Teklif ektedir.")(cb) },
+  };
+  const Office = { onReady() {}, context: { mailbox: { item } }, actions: { associate: (n, f) => { handler = f; } } };
+  vm.runInNewContext(code, { Office });
+  handler({ completed: (o) => calls.push(o) });
+  const counts = order.map((name) => { if (pending[name]) pending[name](); return calls.length; });
+  return { calls, counts, peak };
+}
+const ORDERS = [["attachments", "subject", "text"], ["attachments", "text", "subject"], ["subject", "attachments", "text"],
+  ["subject", "text", "attachments"], ["text", "attachments", "subject"], ["text", "subject", "attachments"]];
+for (const order of ORDERS) test("yanıt sırası: " + order.join(", "), () => {
+  const missing = sendAsync([...order, "html"], []);
+  assert.equal(missing.calls.length, 1);
+  assert.equal(missing.calls[0].allowEvent, false);
+  assert.ok(missing.peak <= 3, "Outlook en fazla 3 eşzamanlı çağrıya izin verir");
+  const attached = sendAsync([...order, "html"], [file]);
+  assert.equal(attached.calls.length, 1);
+  assert.equal(attached.calls[0].allowEvent, true);
+  assert.equal(attached.counts[order.indexOf("attachments")], 1, "ek bulununca diğer yanıtlar beklenmemeli");
+});

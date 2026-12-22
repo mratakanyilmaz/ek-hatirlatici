@@ -194,7 +194,7 @@ var EkHatirlatici = (function () {
   // ------------------------------------------------------------------- Outlook bağlantısı
 
   function onMessageSendHandler(event) {
-    var item, finished = false;
+    var item, finished = false, attachments, subject, body;
 
     function finish(options) {
       if (finished) return;
@@ -206,6 +206,7 @@ var EkHatirlatici = (function () {
     // Beklenmeyen her hatada maile izin verilir: hatırlatıcı, gönderimi asla engellememeli.
     function guard(callback) {
       return function (res) {
+        if (finished) return;
         try {
           if (res.status !== "succeeded") return allow();
           callback(res.value);
@@ -215,30 +216,34 @@ var EkHatirlatici = (function () {
       };
     }
 
+    function decide() {
+      if (attachments === undefined || subject === undefined || body === undefined) return;
+      var found = analyze(subject, body);
+      if (!found.mention || found.hasFileLink) return allow();
+      if (found.mention.aboutImage && attachments.length > 0) return allow(); // görsel metne yapıştırılmış
+      item.body.getAsync("html", function (res) {
+        var linked = false;
+        try {
+          linked = res.status === "succeeded" && htmlHasFileLink(res.value, found.hasQuote);
+        } catch (e) { /* bağlantı kontrolü yapılamadıysa uyarı yine gösterilir */ }
+        if (linked) return allow();
+        finish({ allowEvent: false, errorMessage: warningFor(found.mention) });
+      });
+    }
+
+    // Beklemeyi kısaltmak için üç bilgi aynı anda istenir (Outlook'un eşzamanlı çağrı sınırı 3'tür).
+    // Gerçek bir ek bulunursa diğer yanıtlar beklenmeden mail gönderilir.
     try {
       item = Office.context.mailbox.item;
-      item.getAttachmentsAsync(guard(function (attachments) {
-        var inlineCount = 0;
-        for (var i = 0; i < attachments.length; i++) {
-          if (!attachments[i].isInline) return allow();
-          inlineCount++;
+      item.getAttachmentsAsync(guard(function (value) {
+        for (var i = 0; i < value.length; i++) {
+          if (!value[i].isInline) return allow();
         }
-        item.subject.getAsync(guard(function (subject) {
-          item.body.getAsync("text", guard(function (body) {
-            var found = analyze(subject, body);
-            if (!found.mention || found.hasFileLink) return allow();
-            if (found.mention.aboutImage && inlineCount > 0) return allow(); // görsel metne yapıştırılmış
-            item.body.getAsync("html", function (res) {
-              var linked = false;
-              try {
-                linked = res.status === "succeeded" && htmlHasFileLink(res.value, found.hasQuote);
-              } catch (e) { /* bağlantı kontrolü yapılamadıysa uyarı yine gösterilir */ }
-              if (linked) return allow();
-              finish({ allowEvent: false, errorMessage: warningFor(found.mention) });
-            });
-          }));
-        }));
+        attachments = value; // yalnızca metin içi görseller
+        decide();
       }));
+      item.subject.getAsync(guard(function (value) { subject = value || ""; decide(); }));
+      item.body.getAsync("text", guard(function (value) { body = value || ""; decide(); }));
     } catch (e) {
       allow();
     }
