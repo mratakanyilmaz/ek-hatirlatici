@@ -1,0 +1,11 @@
+{
+  "name": "ek-hatirlatici",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Unutulan mail eklerini gönderim anında hatırlatan Outlook eklentisi",
+  "scripts": {
+    "test": "node --test test/detector.test.js test/handler.test.js",
+    "manifest": "node scripts/manifest-olustur.js"
+  }
+}
