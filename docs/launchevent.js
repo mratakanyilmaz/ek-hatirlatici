@@ -2,7 +2,8 @@
  * Ek Hatırlatıcı: gönderim anında, ekten söz eden ama eki olmayan mailleri yakalar.
  *
  * Bu dosya klasik Outlook'ta (Windows) tarayıcısız bir ortamda çalışır. Bu yüzden
- * DOM, import, async/await kullanılmaz ve sözdizimi ES5 düzeyinde tutulur.
+ * DOM, import, async/await kullanılmaz ve sözdizimi ES5 düzeyinde tutulur. Klasik
+ * Outlook'un eski sürümleri koşullu (? :) işleci içeren dosyayı yükleyemediği için o da kullanılmaz.
  * Mail içeriği hiçbir yere gönderilmez; tüm kontrol kullanıcının Outlook'unda yapılır.
  */
 var EkHatirlatici = (function () {
@@ -20,7 +21,8 @@ var EkHatirlatici = (function () {
 
   function compose(text) {
     text = String(text || "");
-    return text.normalize ? text.normalize("NFC") : text;
+    if (text.normalize) return text.normalize("NFC");
+    return text;
   }
 
   // Türkçe karakterleri sadeleştirir. Uzunluk değişmez; böylece eşleşmenin yeri
@@ -29,8 +31,10 @@ var EkHatirlatici = (function () {
     var out = "";
     for (var i = 0; i < text.length; i++) {
       var ch = text.charAt(i);
-      var mapped = CHAR_MAP.hasOwnProperty(ch) ? CHAR_MAP[ch] : ch.toLowerCase();
-      out += mapped.length === 1 ? mapped : ch;
+      var mapped = ch.toLowerCase();
+      if (CHAR_MAP.hasOwnProperty(ch)) mapped = CHAR_MAP[ch];
+      if (mapped.length !== 1) mapped = ch;
+      out += mapped;
     }
     return out;
   }
@@ -139,7 +143,8 @@ var EkHatirlatici = (function () {
       if (!weak) {
         var verb = SEND_VERB.exec(s.text);
         // İki nokta ile biten cümlenin ardından gelen satır da (genelde link) hesaba katılır.
-        var next = /:\s*$/.test(s.text) && parts[i + 1] ? parts[i + 1].text : "";
+        var next = "";
+        if (/:\s*$/.test(s.text) && parts[i + 1]) next = parts[i + 1].text;
         if (verb && DOCUMENT_NOUN.test(s.text) && !ELSEWHERE.test(s.text) && !ELSEWHERE.test(next)) {
           weak = result(original, s.start + verb.index, verb[0], IMAGE_NOUN.test(s.text));
         }
@@ -176,7 +181,8 @@ var EkHatirlatici = (function () {
     html = String(html || "");
     var marker = /divRplyFwdMsg|appendonsend|gmail_quote|mail-editor-reference-message-container|<blockquote|border-top:\s*solid #(E1E1E1|B5C4DF)/i.exec(html);
     if (hasQuote && !marker) return false; // eski yazışmadaki bir link bizi yanıltmasın
-    return FILE_LINK.test(marker ? html.slice(0, marker.index) : html);
+    if (marker) html = html.slice(0, marker.index);
+    return FILE_LINK.test(html);
   }
 
   function warningFor(mention) {
@@ -241,7 +247,10 @@ var EkHatirlatici = (function () {
   return { analyze: analyze, htmlHasFileLink: htmlHasFileLink, onMessageSendHandler: onMessageSendHandler };
 })();
 
-if (typeof Office !== "undefined" && Office.actions) {
+if (typeof Office !== "undefined") {
+  // Web, Mac ve yeni Outlook'ta Office.js, bu çağrı yapılmadan başlatmayı tamamlamaz;
+  // o zaman olay işleyicisi hiç çalışmaz ve Outlook "beklenenden uzun sürüyor" der.
+  Office.onReady();
   Office.actions.associate("onMessageSendHandler", EkHatirlatici.onMessageSendHandler);
 }
 if (typeof module !== "undefined" && module.exports) {

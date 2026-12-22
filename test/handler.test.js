@@ -7,15 +7,16 @@ const path = require("node:path");
 const code = fs.readFileSync(path.join(__dirname, "../docs/launchevent.js"), "utf8");
 
 function send({ body = "", html = body, subject = "", attachments = [], fail = null, throws = false }) {
-  let handler; const calls = [];
+  let handler, ready = false; const calls = [];
   const reply = (name, value, cb) => cb(fail === name ? { status: "failed" } : { status: "succeeded", value });
   const item = {
     getAttachmentsAsync: (cb) => { if (throws) throw new Error("x"); reply("attachments", attachments, cb); },
     subject: { getAsync: (cb) => reply("subject", subject, cb) },
     body: { getAsync: (type, cb) => reply(type, type === "html" ? html : body, cb) },
   };
-  const Office = { context: { mailbox: { item } }, actions: { associate: (n, f) => { assert.equal(n, "onMessageSendHandler"); handler = f; } } };
+  const Office = { onReady: () => { ready = true; }, context: { mailbox: { item } }, actions: { associate: (n, f) => { assert.equal(n, "onMessageSendHandler"); handler = f; } } };
   vm.runInNewContext(code, { Office }); // klasik Outlook gibi: window, document, module yok
+  assert.ok(ready, "Office.onReady çağrılmazsa Outlook işleyiciyi hiç çalıştırmaz");
   handler({ completed: (o) => calls.push(o) });
   assert.equal(calls.length, 1, "completed tam bir kez çağrılmalı");
   return calls[0];
